@@ -1,0 +1,936 @@
+bash
+
+cat > /home/claude/bg3_damage_calc_final.html << 'HTMLEOF'
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BG3 — Damage Calculator: Astarion vs Orc</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+/* ─── Reset & root ─────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:      #0f0f13;
+  --bg2:     #18181f;
+  --bg3:     #22222c;
+  --border:  #2e2e3d;
+  --border2: #3d3d52;
+  --text:    #e4e4f0;
+  --text2:   #9898b0;
+  --text3:   #5a5a70;
+  --purple:  #7a72e8;
+  --orange:  #c4853a;
+  --red:     #c45030;
+  --gold:    #d4aa40;
+  --green:   #2db887;
+  --pink:    #d95c86;
+  --teal:    #4ea8d0;
+  --rad:     8px;
+  --rad-sm:  4px;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  min-height: 100vh;
+  padding: 1.5rem 1rem;
+}
+
+/* ─── Layout ────────────────────────────────────────────────────────── */
+.container { max-width: 900px; margin: 0 auto; }
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border2);
+}
+.header h1 { font-size: 1.2rem; font-weight: 500; }
+.header h1 span { color: var(--gold); }
+.header p { font-size: 11px; color: var(--text3); margin-top: 3px; }
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 32px; margin-bottom: 1.25rem; }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 10px; margin-bottom: 8px; }
+
+/* ─── Controls ──────────────────────────────────────────────────────── */
+.sec-label {
+  font-size: 10px; letter-spacing: 1.4px; color: var(--text3);
+  text-transform: uppercase; margin-bottom: 8px;
+}
+
+.cb-row {
+  display: flex; align-items: flex-start; gap: 9px;
+  cursor: pointer; margin-bottom: 9px;
+}
+.cb-row:last-child { margin-bottom: 0; }
+.cb-row input[type=checkbox] {
+  width: 14px; height: 14px; margin-top: 2px; flex-shrink: 0;
+  cursor: pointer; accent-color: var(--gold);
+}
+.cb-title { font-size: 13px; font-weight: 500; color: var(--text); }
+.cb-sub   { font-size: 11px; color: var(--text3); margin-top: 2px; line-height: 1.4; }
+
+.sub-row {
+  display: flex; align-items: flex-start; gap: 8px;
+  cursor: pointer; padding-left: 22px; margin-top: 4px; margin-bottom: 9px;
+}
+.sub-row input { width: 13px; height: 13px; margin-top: 2px; flex-shrink: 0; accent-color: var(--gold); }
+.sub-row .cb-title { font-size: 12px; }
+
+.sep {
+  font-size: 10px; letter-spacing: 1.2px; color: var(--text3); text-transform: uppercase;
+  border-top: 1px solid var(--border); padding-top: 8px; margin: 10px 0 7px;
+}
+
+/* ─── Cards / boxes ─────────────────────────────────────────────────── */
+.card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: var(--rad); padding: 12px;
+}
+
+.info-box {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: var(--rad); padding: 9px 12px;
+  font-size: 11px; color: var(--text2); line-height: 1.6; margin-top: 8px;
+}
+.info-box strong { color: var(--text); }
+
+/* ─── Equipment item cards ──────────────────────────────────────────── */
+.item-grid  { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.item-card  {
+  display: flex; align-items: flex-start; gap: 8px;
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: var(--rad); padding: 8px 10px;
+  cursor: pointer; transition: border-color .15s, background .15s;
+}
+.item-card input { flex-shrink: 0; margin-top: 2px; accent-color: var(--gold); }
+.item-card.sel  { border-color: var(--gold); background: #1e1a0a; }
+.item-name { font-size: 12px; font-weight: 500; color: var(--text); }
+.item-badge {
+  display: inline-block; font-size: 10px; color: var(--text3);
+  background: var(--bg); border: 1px solid var(--border2);
+  border-radius: 3px; padding: 1px 6px; margin-top: 4px;
+}
+
+/* ─── Bhaalist featured card ────────────────────────────────────────── */
+.bhaal-card {
+  display: flex; align-items: flex-start; gap: 9px;
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: var(--rad); padding: 10px 12px;
+  cursor: pointer; margin-bottom: 10px; transition: border-color .15s, background .15s;
+}
+.bhaal-card input { width: 15px; height: 15px; margin-top: 2px; flex-shrink: 0; accent-color: #e06040; }
+.bhaal-card.active { border-color: #e06040; background: rgba(200,80,40,0.1); }
+
+/* ─── Stat cards ────────────────────────────────────────────────────── */
+.stat-label  { font-size: 10px; letter-spacing: 1px; color: var(--text3); margin-bottom: 4px; }
+.stat-value  { font-size: 28px; font-weight: 500; line-height: 1; }
+.stat-sub    { font-size: 10px; color: var(--text3); margin-top: 3px; }
+.winner-card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: var(--rad); padding: 12px;
+  text-align: center; display: flex; flex-direction: column; justify-content: center;
+}
+.winner-name { font-size: 20px; font-weight: 500; margin-top: 3px; }
+.winner-diff { font-size: 11px; color: var(--text2); margin-top: 2px; }
+
+/* ─── Damage type tags ──────────────────────────────────────────────── */
+.tag {
+  font-size: 9px; border-radius: 3px; padding: 1px 5px;
+  margin-left: 4px; font-weight: 600; vertical-align: middle; white-space: nowrap;
+}
+.tag-phys     { background: rgba(180,60,30,.18); color: #d47050; border: 1px solid rgba(180,60,30,.35); }
+.tag-phys2    { background: rgba(200,80,40,.28); color: #e06040; border: 1px solid rgba(200,80,40,.5); font-weight: 700; }
+.tag-necrotic { background: rgba(100,60,180,.18); color: #9070d0; border: 1px solid rgba(100,60,180,.35); }
+.tag-radiant  { background: rgba(200,160,30,.18); color: #c8a830; border: 1px solid rgba(200,160,30,.35); }
+.tag-psychic  { background: rgba(60,160,220,.18); color: #50a8d8; border: 1px solid rgba(60,160,220,.35); }
+.tag-element  { background: rgba(210,120,50,.18); color: #d07840; border: 1px solid rgba(210,120,50,.35); }
+.tag-force    { background: rgba(30,160,120,.18); color: #2db890; border: 1px solid rgba(30,160,120,.35); }
+
+/* ─── Legend ────────────────────────────────────────────────────────── */
+.legend {
+  display: flex; flex-wrap: wrap; gap: 8px 16px;
+  margin-bottom: 10px; font-size: 12px; color: var(--text2);
+}
+.legend-item { display: flex; align-items: center; gap: 5px; }
+.legend-dot  { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+/* ─── Chart & breakdown ─────────────────────────────────────────────── */
+.chart-wrap { position: relative; width: 100%; height: 300px; margin-bottom: 1rem; }
+.breakdown  { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.bd-card    { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--rad); padding: 12px; }
+.bd-header  { font-weight: 500; font-size: 13px; margin-bottom: 8px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.bd-row     { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; }
+.bd-key     { display: flex; align-items: center; gap: 5px; color: var(--text2); font-size: 12px; }
+.bd-dot     { width: 7px; height: 7px; border-radius: 1px; flex-shrink: 0; display: inline-block; }
+.bd-val     { font-weight: 500; color: var(--text); font-size: 12px; }
+
+/* ─── Meta / footnote ───────────────────────────────────────────────── */
+.meta { font-size: 11px; color: var(--text3); text-align: center; padding: 4px 0 8px; }
+.meta span { color: var(--text2); font-weight: 500; }
+.footnote { font-size: 11px; color: var(--text3); line-height: 1.7; margin-top: 0.75rem; }
+
+/* ─── Lang select ───────────────────────────────────────────────────── */
+.lang-sel {
+  background: var(--bg2); border: 1px solid var(--border2);
+  color: var(--text); padding: 5px 10px; border-radius: var(--rad);
+  font-size: 12px; cursor: pointer; outline: none;
+}
+
+/* ─── Info dot ──────────────────────────────────────────────────────── */
+.dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; flex-shrink: 0; margin-right: 4px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<!-- ── HEADER ──────────────────────────────────────────────────────── -->
+<div class="header">
+  <div>
+    <h1>BG3 — <span>Damage Calculator</span></h1>
+    <p>Astarion vs Orc · Paladin · 12 attacks per turn · Expected (average) damage</p>
+  </div>
+  <select class="lang-sel" id="langSel" onchange="setLang(this.value)">
+    <option value="en">🌐 English</option>
+    <option value="ru">🇷🇺 Русский</option>
+  </select>
+</div>
+
+<!-- ── CONTROLS GRID ────────────────────────────────────────────────── -->
+<div class="grid2">
+
+  <!-- LEFT: Settings -->
+  <div>
+    <div class="sec-label" id="lbl-gen">General</div>
+
+    <label class="cb-row">
+      <input type="checkbox" id="adv" checked>
+      <div>
+        <div class="cb-title" id="lbl-adv">Advantage</div>
+        <div class="cb-sub" id="lbl-advsub">2d20, keep highest · crit on 18–20 (27.75% vs 15%)</div>
+      </div>
+    </label>
+
+    <div class="sec-label" style="margin-top:12px;" id="lbl-weapsc">Weapon damage</div>
+
+    <label class="cb-row">
+      <input type="checkbox" id="showWeap">
+      <div>
+        <div class="cb-title" id="lbl-weap">Include weapon dice</div>
+        <div class="cb-sub" id="lbl-weapsub">6×1d4 main + 6×1d6 offhand · doubled on crit · physical</div>
+      </div>
+    </label>
+
+    <div class="info-box">
+      <strong id="lbl-flattitle">Flat weapon bonus: +7 per hit</strong>
+      <div id="lbl-flatbody">+2 item enchant + +5 Charisma · all 12 hits · does NOT double on crit · physical</div>
+    </div>
+
+    <label class="cb-row" style="margin-top:10px;">
+      <input type="checkbox" id="drakethroat" checked>
+      <div>
+        <div class="cb-title">Drakethroat Glaive <span style="font-weight:400;color:var(--text3);">+1d4 / hit</span></div>
+        <div class="cb-sub" id="lbl-drakesub">Elemental enchant · doubled on crit · all 12 attacks · NOT physical</div>
+      </div>
+    </label>
+
+    <div class="sec-label" style="margin-top:12px;" id="lbl-ringsc">Ring</div>
+
+    <label class="cb-row">
+      <input type="checkbox" id="ring" checked>
+      <div>
+        <div class="cb-title">Strange Conduit Ring <span style="font-weight:400;color:var(--text3);">+1d4 / hit</span></div>
+        <div class="cb-sub" id="lbl-ringsub">Psychic damage · doubled on crit · all 12 attacks · NOT physical</div>
+      </div>
+    </label>
+
+    <label class="sub-row" id="rsRow">
+      <input type="checkbox" id="resonance" checked>
+      <div>
+        <div class="cb-title">Resonance Stone</div>
+        <div class="cb-sub" id="lbl-rssub">×2 all ring damage after crit calculation (psychic, not physical)</div>
+      </div>
+    </label>
+
+    <div class="sec-label" style="margin-top:12px;" id="lbl-abilsc">Abilities</div>
+
+    <label class="cb-row">
+      <input type="checkbox" id="crater" checked>
+      <div>
+        <div class="cb-title">Craterflash Gloves <span style="font-weight:400;color:var(--text3);">+1d6 / crit</span></div>
+        <div class="cb-sub" id="lbl-cratersub">Force · Orc: extra +1d6 · item +7 on weapon hit = physical · Craterflash chain = force</div>
+      </div>
+    </label>
+
+    <label class="cb-row">
+      <input type="checkbox" id="smiteOn" checked>
+      <div>
+        <div class="cb-title" id="lbl-smitetitle">Divine Smite <span style="font-weight:400;color:var(--text3);">4×Slot1 + 2×Slot2</span></div>
+        <div class="cb-sub" id="lbl-smitesub">Radiant · used on crits · highest slot first · re-triggers Craterflash</div>
+      </div>
+    </label>
+
+    <label class="cb-row">
+      <input type="checkbox" id="showSmite" checked>
+      <div>
+        <div class="cb-title" id="lbl-showsmite">Include Divine Smite damage</div>
+        <div class="cb-sub" id="lbl-showsmitesub">Off → see only passives & item bonuses</div>
+      </div>
+    </label>
+  </div>
+
+  <!-- RIGHT: Equipment -->
+  <div>
+    <div class="sec-label" id="lbl-equip">Equipment</div>
+
+    <!-- Bhaalist Armour (featured) -->
+    <label class="bhaal-card" id="bhaalCard">
+      <input type="checkbox" id="bhaalist">
+      <div>
+        <div class="cb-title" id="lbl-bhaalist">Bhaalist Armour <span style="font-weight:400;color:var(--text3);">×2 piercing</span></div>
+        <div class="cb-sub" id="lbl-bhaalistsub">Doubles ALL physical piercing damage: weapon dice, flat +7, Orc crit die, item +7 on hit</div>
+      </div>
+    </label>
+
+    <div class="sep" id="lbl-critchance">Crit chance items (−1 to roll → 17+)</div>
+    <div class="item-grid" style="margin-bottom:4px;">
+      <label class="item-card" id="ic-deadshot">
+        <input type="checkbox" id="deadshot">
+        <div>
+          <div class="item-name">The Dead Shot</div>
+          <span class="item-badge" id="lbl-bow">bow</span>
+        </div>
+      </label>
+      <label class="item-card" id="ic-bloodthirst">
+        <input type="checkbox" id="bloodthirst">
+        <div>
+          <div class="item-name">Bloodthirst</div>
+          <span class="item-badge" id="lbl-dag">dagger</span>
+        </div>
+      </label>
+    </div>
+
+    <div class="sep" id="lbl-critdmg">Crit damage items (+7 per proc)</div>
+    <div class="item-grid">
+      <label class="item-card sel" id="ic-bowvsc">
+        <input type="checkbox" id="bowvsc" checked>
+        <div>
+          <div class="item-name">Bow of Viciousness</div>
+          <span class="item-badge" id="lbl-bow2">bow</span>
+        </div>
+      </label>
+      <label class="item-card sel" id="ic-dolor">
+        <input type="checkbox" id="dolor" checked>
+        <div>
+          <div class="item-name">Dolor Amarus</div>
+          <span class="item-badge" id="lbl-dag2">dagger</span>
+        </div>
+      </label>
+    </div>
+
+    <div class="info-box" style="margin-top:8px;" id="lbl-itemnotebox">
+      <strong id="lbl-itemtitle">+7 fires: weapon hit (physical) + Craterflash proc (force) + Smite retrigger (force)</strong>
+      <div id="lbl-itemnote">Orc passive does NOT add extra +7 triggers — it only adds extra dice</div>
+    </div>
+
+    <div class="sep" id="lbl-smitebreaksec">Smite breakdown</div>
+    <div class="info-box" id="smitePanel">—</div>
+
+    <div class="sep" id="lbl-bhaalbreaksec">Bhaalist effect</div>
+    <div class="info-box" id="bhaalPanel">—</div>
+
+    <div class="sep" id="lbl-critsec">Crit info</div>
+    <div class="info-box" id="critPanel">—</div>
+  </div>
+
+</div>
+
+<!-- ── STAT CARDS ────────────────────────────────────────────────────── -->
+<div class="grid3">
+  <div class="card">
+    <div class="stat-label">ASTARION</div>
+    <div class="stat-value" id="totalA" style="color:#7a72e8;">—</div>
+    <div class="stat-sub" id="lbl-avgdmg">avg damage / turn</div>
+  </div>
+  <div class="card">
+    <div class="stat-label">ORC</div>
+    <div class="stat-value" id="totalO" style="color:#c4853a;">—</div>
+    <div class="stat-sub" id="lbl-avgdmg2">avg damage / turn</div>
+  </div>
+  <div class="winner-card">
+    <div class="stat-label" id="lbl-winner">WINNER</div>
+    <div class="winner-name" id="winnerName">—</div>
+    <div class="winner-diff" id="winnerDiff"></div>
+  </div>
+</div>
+
+<!-- ── META ─────────────────────────────────────────────────────────── -->
+<div class="meta">
+  <span id="lbl-criton">Crit on</span> <span id="critThresh">—</span>+
+  &nbsp;·&nbsp; <span id="lbl-expcrits">exp. crits</span>: <span id="critsCount">—</span> / 12
+  &nbsp;·&nbsp; smite: <span id="smitesCount">—</span> / 6
+</div>
+
+<!-- ── CHART ─────────────────────────────────────────────────────────── -->
+<div class="legend" id="legend"></div>
+<div class="chart-wrap">
+  <canvas id="dmgChart"
+    role="img"
+    aria-label="Stacked bar chart comparing expected damage per turn between Astarion and Orc across all damage sources">
+    Stacked damage comparison: Astarion vs Orc, BG3 full paladin build.
+  </canvas>
+</div>
+
+<!-- ── BREAKDOWN ─────────────────────────────────────────────────────── -->
+<div class="breakdown" id="breakdown"></div>
+
+<!-- ── FOOTNOTE ──────────────────────────────────────────────────────── -->
+<p class="footnote" id="lbl-footnote">
+  Expected (average) damage per turn · all attacks assumed to hit · 2 guaranteed crits + probabilistic crits from remaining 10 attacks ·
+  Smite: always on crits, highest slot first (Slot 2 → Slot 1) because you choose after seeing the roll ·
+  Flat +7 weapon (enchant + Cha) does NOT double on crit ·
+  Bhaalist ×2 applies to: weapon dice, flat +7, Orc crit die, item +7 on weapon hit ·
+  NOT physical: Drakethroat (elemental), Ring (psychic), Smite (radiant), Craterflash (force), Astarion ability (necrotic),
+  item +7 on Craterflash procs (force)
+</p>
+
+</div><!-- .container -->
+
+<!-- ════════════════════════════════════════════════════════════════════
+     JAVASCRIPT
+     ════════════════════════════════════════════════════════════════════ -->
+<script>
+'use strict';
+
+// ── Helpers ────────────────────────────────────────────────────────────
+/** Average roll of a dN die */
+const avgD = n => (n + 1) / 2;
+
+// ── i18n ───────────────────────────────────────────────────────────────
+const LANG = {
+  en: {
+    gen:'General', weapsc:'Weapon damage', ringsc:'Ring', abilsc:'Abilities', equip:'Equipment',
+    adv:'Advantage', advsub:'2d20, keep highest · crit on 18–20 (27.75% vs 15%)',
+    weap:'Include weapon dice', weapsub:'6×1d4 main + 6×1d6 offhand · doubled on crit · physical',
+    flattitle:'Flat weapon bonus: +7 per hit',
+    flatbody:'+2 item enchant + +5 Charisma · all 12 hits · does NOT double on crit · physical',
+    drakesub:'Elemental enchant · doubled on crit · all 12 attacks · NOT physical',
+    ringsub:'Psychic damage · doubled on crit · all 12 attacks · NOT physical',
+    rssub:'×2 all ring damage after crit calculation (psychic, not physical)',
+    cratersub:'Force · Orc: extra +1d6 · item +7 on weapon hit = physical · chain procs = force',
+    smitetitle:'Divine Smite  4×Slot1 + 2×Slot2',
+    smitesub:'Radiant · used on crits · highest slot first · re-triggers Craterflash',
+    showsmite:'Include Divine Smite damage',
+    showsmitesub:'Off → see only passives & item bonuses',
+    bhaalist:'Bhaalist Armour  ×2 piercing',
+    bhaalistsub:'Doubles ALL physical piercing: weapon dice, flat +7, Orc crit die, item +7 on hit',
+    critchance:'Crit chance items (−1 to roll → crit on 17+)',
+    critdmg:'Crit damage items (+7 per proc)',
+    bow:'bow', dag:'dagger',
+    itemtitle:'+7 fires: weapon hit (phys) + Craterflash (force) + Smite retrigger (force)',
+    itemnote:'Orc passive does NOT add extra +7 triggers — it only adds extra dice',
+    smitebreaksec:'Smite breakdown', bhaalbreaksec:'Bhaalist effect', critsec:'Crit info',
+    avgdmg:'avg damage / turn', winner:'WINNER', criton:'Crit on', expcrits:'exp. crits',
+    footnote:'Expected (average) damage · all attacks hit · smite: always on crits, highest slot first · flat +7 weapon does not double · Bhaalist ×2: weapon, flat, Orc crit die, item +7 on hit only',
+    tie:'Tie', more:'more',
+    slot2lbl:'Slot 2 (6d8 on crit, avg 27) — used FIRST',
+    slot1lbl:'Slot 1 (4d8 on crit, avg 18) — used after Slot 2',
+    slotnote:'Highest slot first: you choose smite after seeing the crit',
+    totalsmite:'Total smite avg', bhaalNone:'Bhaalist Armour is off',
+    bhaalExtra:'Extra damage from ×2 piercing',
+    bhaalPhysBase:'Physical base (before ×2)',
+    itemsHit:'+7 on weapon hit', itemsCrater:'+7 on Craterflash procs',
+    critGuaranteed:'2 guaranteed', critRandom:'from 10 random', critProb:'Crit prob / attack',
+    seg:{ weapon:'Weapon', char:'Ability', smite:'Divine Smite', crater:'Craterflash',
+          items:'Item bonus', drake:'Drakethroat', ring:'Ring' },
+    charLbl:{ astarion:'Necrotic 1d10 / hit', orc:'Orc crit die (phys)' },
+    dtag:{ phys:'piercing', phys2:'piercing ×2', necrotic:'necrotic', radiant:'radiant',
+           psychic:'psychic', element:'elemental', force:'force' }
+  },
+  ru: {
+    gen:'Основное', weapsc:'Урон оружием', ringsc:'Кольцо', abilsc:'Способности', equip:'Экипировка',
+    adv:'Advantage', advsub:'2d20, берём лучший · крит на 18–20 (27.75% vs 15%)',
+    weap:'Учитывать кубики оружия', weapsub:'6×1d4 основное + 6×1d6 оффхенд · удваивается на крите · физика',
+    flattitle:'Флет к оружию: +7 за удар',
+    flatbody:'+2 энчант + +5 харизма · все 12 ударов · НЕ удваивается на крите · физика',
+    drakesub:'Элементальный · удваивается на крите · все 12 атак · НЕ физика',
+    ringsub:'Психик · удваивается на крите · все 12 атак · НЕ физика',
+    rssub:'×2 весь урон кольца после расчёта крита (психик, не физика)',
+    cratersub:'Силовой · Орк: доп. +1d6 · предметный +7 на удар = физика · проки по цепи = силовой',
+    smitetitle:'Divine Smite  4×Слот1 + 2×Слот2',
+    smitesub:'Свет · на критах · сначала высокий слот · ретригерит Craterflash',
+    showsmite:'Учитывать урон Divine Smite',
+    showsmitesub:'Выкл → только пассивки и предметы',
+    bhaalist:'Bhaalist Armour  ×2 физика',
+    bhaalistsub:'Удваивает ВЕСЬ физический (пробивающий) урон: кубики, флет, крит-кубик орка, предм. +7 на удар',
+    critchance:'Предметы на шанс крита (−1 → крит с 17+)',
+    critdmg:'Предметы на урон с крита (+7 за проц)',
+    bow:'лук', dag:'кинжал',
+    itemtitle:'+7 тригерит: удар (физ) + Craterflash (сил) + ретриггер Smite (сил)',
+    itemnote:'Пассивка Орка НЕ добавляет тригеры +7 — только кубики урона',
+    smitebreaksec:'Разбивка смайтов', bhaalbreaksec:'Эффект Bhaalist', critsec:'Крит-информация',
+    avgdmg:'ср. урон за ход', winner:'ПОБЕДИТЕЛЬ', criton:'Крит на', expcrits:'ожид. критов',
+    footnote:'Среднеожидаемый урон · все удары попадают · смайт: всегда на критах, высокий слот первым · флет +7 не удваивается · Bhaalist ×2: оружие, флет, крит-кубик орка, предм. +7 на удар',
+    tie:'Ничья', more:'больше',
+    slot2lbl:'Слот 2 (6d8 на крите, avg 27) — используется ПЕРВЫМ',
+    slot1lbl:'Слот 1 (4d8 на крите, avg 18) — используется после Слота 2',
+    slotnote:'Высокий слот первым: ты выбираешь смайт после того как видишь крит',
+    totalsmite:'Итог смайт avg', bhaalNone:'Bhaalist Armour выключен',
+    bhaalExtra:'Бонус-урон от ×2 физики',
+    bhaalPhysBase:'Физическая база (до ×2)',
+    itemsHit:'+7 на удар', itemsCrater:'+7 на проки Craterflash',
+    critGuaranteed:'2 гарантированных', critRandom:'из 10 случайных', critProb:'Вероятность крита',
+    seg:{ weapon:'Оружие', char:'Способность', smite:'Divine Smite', crater:'Craterflash',
+          items:'Предмет (крит)', drake:'Drakethroat', ring:'Кольцо' },
+    charLbl:{ astarion:'Некротика 1d10 / удар', orc:'Крит-кубик орка (физ)' },
+    dtag:{ phys:'пирс.', phys2:'пирс. ×2', necrotic:'некрот.', radiant:'свет',
+           psychic:'психик', element:'элемент', force:'силов.' }
+  }
+};
+
+const DTAG_CLASS = {
+  phys:'tag-phys', phys2:'tag-x2', necrotic:'tag-necrotic',
+  radiant:'tag-radiant', psychic:'tag-psychic', element:'tag-element', force:'tag-force'
+};
+
+let lang = 'en';
+const T = () => LANG[lang];
+
+function tag(k) {
+  return `<span class="tag ${DTAG_CLASS[k]}">${T().dtag[k]}</span>`;
+}
+
+// IDs → i18n keys for textContent replacement
+const IDMAP = {
+  'lbl-gen':'gen','lbl-weapsc':'weapsc','lbl-ringsc':'ringsc','lbl-abilsc':'abilsc','lbl-equip':'equip',
+  'lbl-adv':'adv','lbl-advsub':'advsub','lbl-weap':'weap','lbl-weapsub':'weapsub',
+  'lbl-flattitle':'flattitle','lbl-flatbody':'flatbody',
+  'lbl-drakesub':'drakesub','lbl-ringsub':'ringsub','lbl-rssub':'rssub','lbl-cratersub':'cratersub',
+  'lbl-smitetitle':'smitetitle','lbl-smitesub':'smitesub',
+  'lbl-showsmite':'showsmite','lbl-showsmitesub':'showsmitesub',
+  'lbl-bhaalist':'bhaalist','lbl-bhaalistsub':'bhaalistsub',
+  'lbl-critchance':'critchance','lbl-critdmg':'critdmg',
+  'lbl-bow':'bow','lbl-dag':'dag','lbl-bow2':'bow','lbl-dag2':'dag',
+  'lbl-itemtitle':'itemtitle','lbl-itemnote':'itemnote',
+  'lbl-smitebreaksec':'smitebreaksec','lbl-bhaalbreaksec':'bhaalbreaksec','lbl-critsec':'critsec',
+  'lbl-avgdmg':'avgdmg','lbl-avgdmg2':'avgdmg','lbl-winner':'winner',
+  'lbl-criton':'criton','lbl-expcrits':'expcrits','lbl-footnote':'footnote'
+};
+
+function setLang(l) {
+  lang = l;
+  const t = T();
+  for (const [id, key] of Object.entries(IDMAP)) {
+    const el = document.getElementById(id);
+    if (el && t[key] !== undefined) el.textContent = t[key];
+  }
+  update();
+}
+
+// ── Chart segment config ───────────────────────────────────────────────
+const SEG_KEYS = ['weapon', 'drake', 'ring', 'char', 'smite', 'crater', 'items'];
+// Colours when Bhaalist OFF (weapon neutral)
+const COLORS_PLAIN = {
+  weapon:'#888780', drake:'#d97435', ring:'#4ea8d0',
+  char:'#6b63d6', smite:'#BA7517', crater:'#1D9E75', items:'#D4537E'
+};
+// Colours when Bhaalist ON (weapon highlighted in crimson-red)
+const COLORS_BHAAL = {
+  weapon:'#c45030', drake:'#d97435', ring:'#4ea8d0',
+  char:'#6b63d6', smite:'#BA7517', crater:'#1D9E75', items:'#D4537E'
+};
+
+// ── Core calculation ───────────────────────────────────────────────────
+/**
+ * Calculates expected (average) damage per turn for a given configuration.
+ *
+ * ATTACK SETUP:
+ *   12 attacks/turn: 6 × main weapon (1d4) + 6 × offhand (1d6)
+ *   2 attacks are guaranteed crits regardless of roll.
+ *   Remaining 10 attacks crit probabilistically on 18–20 (or lower with items).
+ *   With Advantage: roll 2d20, take higher → P(crit) = 1 − (nf/20)²
+ *
+ * PHYSICAL (piercing) — multiplied ×2 by Bhaalist Armour:
+ *   • Weapon dice (main + offhand, doubled on crit)
+ *   • Flat weapon bonus (+7/hit: +2 enchant + +5 Cha, no doubling)
+ *   • Orc passive: extra weapon die on crit (1d4 main / 1d6 offhand)
+ *   • Item +7 proc on the crit weapon hit itself (1 proc per crit)
+ *
+ * NOT PHYSICAL:
+ *   • Drakethroat Glaive +1d4 (elemental: fire/thunder/etc.)
+ *   • Strange Conduit Ring +1d4 (psychic) — ×2 with Resonance Stone
+ *   • Astarion ability: +1d10/hit necrotic (×2 on crit)
+ *   • Divine Smite: radiant (4d8/6d8 on crit, highest slot used first)
+ *   • Craterflash Gloves: force (1d6 per crit, Orc extra 1d6/1d8)
+ *   • Item +7 on Craterflash procs (force, same count for both chars)
+ *
+ * SMITE LOGIC:
+ *   Player sees the roll before committing a smite.
+ *   → Smites are ONLY used on crits.
+ *   → Highest slot used first (Slot 2 → Slot 1).
+ *   → Available: 4 × Slot 1 (base 2d8, crit = 4d8 = avg 18)
+ *                2 × Slot 2 (base 3d8, crit = 6d8 = avg 27)
+ *
+ * ORC PASSIVE vs ITEMS:
+ *   Orc passive adds extra DICE, not extra +7 triggers.
+ *   Item +7 fires the same number of times for both characters.
+ *   Proc count per crit: 1 (hit) + 1 if Craterflash + 1 if Smite retrigger.
+ */
+function calc(params) {
+  const {
+    advantage, showWeapon, drakethroat, ring, resonance,
+    craterflash, divineSmite, showSmite,
+    deadshot, bloodthirst, bowvsc, dolor,
+    bhaalist, character
+  } = params;
+
+  const isOrc  = character === 'orc';
+  const bhaal  = bhaalist ? 2 : 1;
+
+  // Crit probability
+  const critMod  = (deadshot ? 1 : 0) + (bloodthirst ? 1 : 0);
+  const threshold = 18 - critMod;         // lowest roll that crits (e.g. 18, 17, 16)
+  const nf        = threshold - 1;         // faces that are NOT crits
+  const critProb  = advantage
+    ? 1 - Math.pow(nf / 20, 2)            // P(at least one crit in 2d20)
+    : (21 - threshold) / 20;              // straight probability
+  const crits  = 2 + 10 * critProb;       // 2 guaranteed + probabilistic from 10 attacks
+  const normal = 12 - crits;
+  const mc = crits / 2;                   // main-weapon crits (split 50/50)
+  const oc = crits / 2;                   // offhand crits
+
+  // ── PHYSICAL damage (× bhaal) ─────────────────────────────────────
+  let weapDiceBase = 0, weapFlatBase = 0;
+  if (showWeapon) {
+    // Weapon dice: doubled on crit
+    weapDiceBase = (6 - mc) * avgD(4) + mc * avgD(4) * 2
+                 + (6 - oc) * avgD(6) + oc * avgD(6) * 2;
+    // Flat bonus: +7 per hit, no crit doubling
+    weapFlatBase = 12 * 7;
+  }
+  const weapDice = weapDiceBase * bhaal;
+  const weapFlat = weapFlatBase * bhaal;
+  const weapon   = weapDice + weapFlat;
+
+  // Orc passive: extra weapon die on the crit attack itself (physical)
+  // → Astarion has NO physical char bonus
+  const charPhysBase = isOrc ? (mc * avgD(4) + oc * avgD(6)) : 0;
+  const charPhys     = charPhysBase * bhaal;
+
+  // Item +7 on the crit weapon hit (1 proc per crit, physical)
+  const flatPer      = (bowvsc ? 7 : 0) + (dolor ? 7 : 0);
+  const itemsHitBase = crits * flatPer;
+  const itemsHit     = itemsHitBase * bhaal;
+
+  // ── NON-PHYSICAL damage ──────────────────────────────────────────
+  // Astarion: 1d10 necrotic per hit, doubled on crit
+  const charMagic = isOrc
+    ? 0
+    : normal * avgD(10) + crits * avgD(10) * 2;
+
+  const char = charPhys + charMagic;
+
+  // Drakethroat Glaive: +1d4 elemental per hit, doubled on crit
+  const drake = drakethroat
+    ? (normal * avgD(4) + crits * avgD(4) * 2)
+    : 0;
+
+  // Strange Conduit Ring: +1d4 psychic per hit, doubled on crit
+  // Resonance Stone: ×2 the total ring damage (applies after crit calc)
+  const ringMult = resonance ? 2 : 1;
+  const ringDmg  = ring
+    ? ringMult * (normal * avgD(4) + crits * avgD(4) * 2)
+    : 0;
+
+  // Divine Smite: radiant, used on crits, highest slot first
+  // Slot 2 first (player can choose after seeing the crit)
+  const smites = divineSmite ? Math.min(6, crits) : 0;
+  const slot2  = Math.min(2, smites);           // up to 2 Slot-2 smites
+  const slot1  = Math.min(4, smites - slot2);   // remaining up to 4 Slot-1 smites
+  // Slot 1 on crit: base 2d8 → doubled = 4d8, avg = 4 × 4.5 = 18
+  // Slot 2 on crit: base 3d8 → doubled = 6d8, avg = 6 × 4.5 = 27
+  const smiteDmg = showSmite
+    ? (slot1 * 2 * avgD(8) * 2 + slot2 * 3 * avgD(8) * 2)
+    : 0;
+
+  // Craterflash Gloves: force
+  // • Base: +1d6 per crit
+  // • Orc extra on Craterflash proc: +1d6 (force, NOT physical despite being a "weapon die")
+  // • Divine Smite retriggers Craterflash: +1d6
+  // • Orc extra on Smite-Craterflash: +1d8 (force)
+  let crater = 0;
+  if (craterflash) {
+    crater += crits * avgD(6);
+    if (isOrc) crater += crits * avgD(6);
+    if (divineSmite) {
+      crater += smites * avgD(6);
+      if (isOrc) crater += smites * avgD(8);
+    }
+  }
+
+  // Item +7 on Craterflash procs (force — NOT physical)
+  // Proc count: 1 if Craterflash + 1 if Smite retrigger (same for both chars)
+  const itemsCraterBase = crits  * flatPer * (craterflash ? 1 : 0)
+                        + smites * flatPer * (craterflash ? 1 : 0);
+
+  const items = itemsHit + itemsCraterBase;
+
+  const total = weapon + drake + ringDmg + char + smiteDmg + crater + items;
+
+  // Physical base before Bhaalist (used to show the bonus)
+  const physBase   = weapDiceBase + weapFlatBase + charPhysBase + itemsHitBase;
+  const bhaalBonus = bhaalist ? physBase : 0;  // extra damage = 1× the base (total becomes 2×)
+
+  return {
+    // Chart segments
+    weapon, drake, ring: ringDmg, char, smite: smiteDmg, crater, items,
+    // Breakdown detail
+    weapDice, weapFlat, charPhys, charMagic,
+    itemsHit, itemsCraterBase,
+    // Meta
+    total, crits, normal, smites, slot1, slot2,
+    threshold, critProb, physBase, bhaalBonus
+  };
+}
+
+// ── Chart init ─────────────────────────────────────────────────────────
+const ctx = document.getElementById('dmgChart').getContext('2d');
+const chart = new Chart(ctx, {
+  type: 'bar',
+  data: { labels: ['Astarion', 'Orc'], datasets: [] },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: c => `${c.dataset.label}: ${c.parsed.y.toFixed(1)}`
+        }
+      }
+    },
+    scales: {
+      x: {
+        stacked: true,
+        grid: { color: 'rgba(255,255,255,0.05)' },
+        ticks: { color: '#9898b0', font: { size: 13, weight: '500', family: 'inherit' } }
+      },
+      y: {
+        stacked: true,
+        grid: { color: 'rgba(255,255,255,0.05)' },
+        ticks: { color: '#9898b0', callback: v => Math.round(v) }
+      }
+    }
+  }
+});
+
+// ── Mutual exclusion: bow slot / dagger slot ───────────────────────────
+document.getElementById('deadshot').addEventListener('change', function () {
+  if (this.checked) document.getElementById('bowvsc').checked = false;
+  update();
+});
+document.getElementById('bowvsc').addEventListener('change', function () {
+  if (this.checked) document.getElementById('deadshot').checked = false;
+  update();
+});
+document.getElementById('bloodthirst').addEventListener('change', function () {
+  if (this.checked) document.getElementById('dolor').checked = false;
+  update();
+});
+document.getElementById('dolor').addEventListener('change', function () {
+  if (this.checked) document.getElementById('bloodthirst').checked = false;
+  update();
+});
+
+// All other checkboxes
+['adv','showWeap','drakethroat','ring','resonance','crater','smiteOn','showSmite','bhaalist']
+  .forEach(id => document.getElementById(id).addEventListener('change', update));
+
+// ── Main update function ───────────────────────────────────────────────
+function update() {
+  const t = T();
+
+  const advantage   = document.getElementById('adv').checked;
+  const showWeapon  = document.getElementById('showWeap').checked;
+  const drakethroat = document.getElementById('drakethroat').checked;
+  const ring        = document.getElementById('ring').checked;
+  const resonance   = document.getElementById('resonance').checked;
+  const craterflash = document.getElementById('crater').checked;
+  const divineSmite = document.getElementById('smiteOn').checked;
+  const showSmite   = document.getElementById('showSmite').checked;
+  const deadshot    = document.getElementById('deadshot').checked;
+  const bloodthirst = document.getElementById('bloodthirst').checked;
+  const bowvsc      = document.getElementById('bowvsc').checked;
+  const dolor       = document.getElementById('dolor').checked;
+  const bhaalist    = document.getElementById('bhaalist').checked;
+
+  // UI state
+  document.getElementById('rsRow').style.display = ring ? '' : 'none';
+
+  // Item card highlights
+  [['deadshot','ic-deadshot'],['bloodthirst','ic-bloodthirst'],
+   ['bowvsc','ic-bowvsc'],['dolor','ic-dolor']].forEach(([cb, card]) => {
+    document.getElementById(card).classList.toggle('sel', document.getElementById(cb).checked);
+  });
+
+  // Bhaalist card highlight
+  const bhaalCard = document.getElementById('bhaalCard');
+  bhaalCard.classList.toggle('active', bhaalist);
+
+  // Calculate
+  const p = { advantage, showWeapon, drakethroat, ring, resonance,
+               craterflash, divineSmite, showSmite, deadshot, bloodthirst,
+               bowvsc, dolor, bhaalist };
+  const a = calc({ ...p, character: 'astarion' });
+  const o = calc({ ...p, character: 'orc' });
+
+  // Totals
+  document.getElementById('totalA').textContent = a.total.toFixed(1);
+  document.getElementById('totalO').textContent = o.total.toFixed(1);
+
+  // Meta
+  document.getElementById('critsCount').textContent  = a.crits.toFixed(2);
+  document.getElementById('critThresh').textContent  = a.threshold;
+  document.getElementById('smitesCount').textContent = a.smites.toFixed(2);
+
+  // Smite panel
+  const s1avg = 2 * avgD(8) * 2;  // = 18
+  const s2avg = 3 * avgD(8) * 2;  // = 27
+  document.getElementById('smitePanel').innerHTML = divineSmite ? `
+    <div style="margin-bottom:3px;"><span class="dot" style="background:#d4a017;"></span>
+      <strong>${t.slot2lbl}</strong></div>
+    <div style="padding-left:14px;color:var(--text2);">${a.slot2.toFixed(2)} × ${s2avg} =
+      <strong>${(a.slot2 * s2avg).toFixed(1)}</strong></div>
+    <div style="margin-top:5px;margin-bottom:3px;"><span class="dot" style="background:#ba7517;"></span>
+      <strong>${t.slot1lbl}</strong></div>
+    <div style="padding-left:14px;color:var(--text2);">${a.slot1.toFixed(2)} × ${s1avg} =
+      <strong>${(a.slot1 * s1avg).toFixed(1)}</strong></div>
+    <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);">
+      ${t.totalsmite}: <strong>${(a.slot1 * s1avg + a.slot2 * s2avg).toFixed(1)}</strong>
+      <span style="color:var(--text3);">(${a.smites.toFixed(2)} crits used)</span></div>
+    <div style="margin-top:3px;font-style:italic;color:var(--text3);font-size:10px;">${t.slotnote}</div>`
+  : `<span style="color:var(--text3);">Divine Smite off</span>`;
+
+  // Bhaalist panel
+  document.getElementById('bhaalPanel').innerHTML = bhaalist ? `
+    <div style="font-weight:500;margin-bottom:4px;">${t.bhaalExtra}</div>
+    <div style="display:flex;justify-content:space-between;">
+      <span>Astarion ${t.bhaalPhysBase}:</span>
+      <strong style="color:#c45030;">${a.physBase.toFixed(1)} → +${a.bhaalBonus.toFixed(1)}</strong>
+    </div>
+    <div style="display:flex;justify-content:space-between;">
+      <span>Orc ${t.bhaalPhysBase}:</span>
+      <strong style="color:#c45030;">${o.physBase.toFixed(1)} → +${o.bhaalBonus.toFixed(1)}</strong>
+    </div>
+    <div style="margin-top:4px;color:var(--text3);font-size:10px;">Orc has more phys because crit die is also doubled</div>`
+  : `<span style="color:var(--text3);">${t.bhaalNone}</span>`;
+
+  // Crit panel
+  document.getElementById('critPanel').innerHTML = `
+    <div>${t.critProb}: <strong>${(a.critProb * 100).toFixed(1)}%</strong>
+      (${a.threshold}+)</div>
+    <div>${t.critGuaranteed} + ${(a.crits - 2).toFixed(2)} ${t.critRandom}
+      = <strong>${a.crits.toFixed(2)}</strong> / 12</div>`;
+
+  // Winner
+  const diff  = a.total - o.total;
+  const abs   = Math.abs(diff);
+  const isA   = diff > 0.05;
+  const isO   = diff < -0.05;
+  const wName = isA ? 'Astarion' : isO ? 'Orc' : t.tie;
+  const wCol  = isA ? '#7a72e8'  : isO ? '#c4853a' : '#9898b0';
+  const loser = Math.min(a.total, o.total);
+  const pct   = loser > 0 ? (abs / loser * 100).toFixed(1) : '0.0';
+  document.getElementById('winnerName').textContent = wName;
+  document.getElementById('winnerName').style.color  = wCol;
+  document.getElementById('winnerDiff').textContent  =
+    abs > 0.05 ? `+${abs.toFixed(1)} (${pct}% ${t.more})` : '';
+
+  // Chart
+  const colors     = bhaalist ? COLORS_BHAAL : COLORS_PLAIN;
+  const activeKeys = SEG_KEYS.filter(k => a[k] > 0.01 || o[k] > 0.01);
+
+  document.getElementById('legend').innerHTML = activeKeys.map(k => `
+    <span class="legend-item">
+      <span class="legend-dot" style="background:${colors[k]};"></span>
+      <span>${t.seg[k]}</span>
+    </span>`).join('');
+
+  chart.data.datasets = activeKeys.map(k => ({
+    label: t.seg[k],
+    data:  [a[k], o[k]],
+    backgroundColor: colors[k],
+    borderRadius: 3,
+    borderSkipped: false,
+  }));
+  chart.update('active');
+
+  // Breakdown cards
+  document.getElementById('breakdown').innerHTML = [
+    { label: 'Astarion', data: a, color: '#7a72e8', isOrc: false, cL: t.charLbl.astarion },
+    { label: 'Orc',      data: o, color: '#c4853a', isOrc: true,  cL: t.charLbl.orc      }
+  ].map(({ label, data, color, isOrc, cL }) => {
+    const physT = bhaalist ? tag('phys2') : tag('phys');
+    const rows = [
+      showWeapon && data.weapDice > 0.01
+        ? { lbl: `${t.seg.weapon} (dice) ${physT}`,   v: data.weapDice.toFixed(1), c: colors.weapon }
+        : null,
+      showWeapon && data.weapFlat > 0.01
+        ? { lbl: `${t.seg.weapon} (+7 flat) ${physT}`, v: data.weapFlat.toFixed(1), c: '#aaaaaa' }
+        : null,
+      data.drake > 0.01
+        ? { lbl: `${t.seg.drake} ${tag('element')}`,   v: data.drake.toFixed(1),   c: colors.drake }
+        : null,
+      data.ring > 0.01
+        ? { lbl: `${t.seg.ring} ${tag('psychic')}${resonance ? ' ×2' : ''}`,
+            v: data.ring.toFixed(1), c: colors.ring }
+        : null,
+      isOrc && data.charPhys > 0.01
+        ? { lbl: `${cL} ${physT}`,                     v: data.charPhys.toFixed(1), c: colors.weapon }
+        : null,
+      !isOrc && data.charMagic > 0.01
+        ? { lbl: `${cL} ${tag('necrotic')}`,            v: data.charMagic.toFixed(1),c: colors.char }
+        : null,
+      data.smite > 0.01
+        ? { lbl: `${t.seg.smite} ${tag('radiant')}`,   v: data.smite.toFixed(1),   c: colors.smite }
+        : null,
+      data.crater > 0.01
+        ? { lbl: `${t.seg.crater} ${tag('force')}`,    v: data.crater.toFixed(1),  c: colors.crater }
+        : null,
+      data.itemsHit > 0.01
+        ? { lbl: `${t.itemsHit} ${physT}`,              v: data.itemsHit.toFixed(1),c: colors.items }
+        : null,
+      data.itemsCraterBase > 0.01
+        ? { lbl: `${t.itemsCrater} ${tag('force')}`,   v: data.itemsCraterBase.toFixed(1), c: '#b0406a' }
+        : null,
+    ].filter(Boolean);
+
+    return `<div class="bd-card">
+      <div class="bd-header" style="color:${color};">${label} — ${data.total.toFixed(1)}</div>
+      ${rows.map(r => `
+        <div class="bd-row">
+          <span class="bd-key">
+            <span class="bd-dot" style="background:${r.c};"></span>
+            ${r.lbl}
+          </span>
+          <span class="bd-val">${r.v}</span>
+        </div>`).join('')}
+    </div>`;
+  }).join('');
+}
+
+// ── Boot ───────────────────────────────────────────────────────────────
+update();
+</script>
+</body>
+</html>
+HTMLEOF
+echo "Done"
